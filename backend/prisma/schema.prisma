@@ -1,0 +1,128 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// AFI users. Roles: ADMIN (administrateur juridique: manages the knowledge base,
+// reads the audit log) and AGENT (any authorised AFI agent: asks questions).
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         String   @default("AGENT")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  chats         Chat[]
+  conversations Conversation[]
+  documents     Document[]
+}
+
+// A knowledge-base document. Metadata follows section II / BF17 of the AFI
+// cahier des charges (type, reference, dates, issuer, status, version, link).
+model Document {
+  id Int @id @default(autoincrement())
+
+  name String @unique
+
+  // Assistant scope: Passation, Exécution, Direction générale, Général
+  product String @default("Général")
+
+  type String
+
+  size Int
+
+  content String
+
+  // Processing status of the RAG pipeline: Processing, Ready, Failed
+  status String @default("Processing")
+
+  // REGLEMENTAIRE, DOCTRINE_ONMP, INTERNE_AFI, CONTRACTUEL, DEMONSTRATION
+  sourceType String @default("DEMONSTRATION")
+
+  title       String?
+  reference   String?
+  issuer      String?
+  publishedAt DateTime?
+  effectiveAt DateTime?
+  version     String?
+
+  // EN_VIGUEUR, MODIFIE, ABROGE, REMPLACE, PROJET, NON_CONFIRME
+  legalStatus String @default("NON_CONFIRME")
+
+  sourceUrl String?
+
+  // Validated by an authorised AFI administrator (collecte ≠ validation)
+  validated   Boolean   @default(false)
+  validatedAt DateTime?
+
+  checksum String?
+
+  uploadedById Int?
+  uploadedBy   User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  chunks Chunk[]
+}
+
+model Chunk {
+  id Int @id @default(autoincrement())
+
+  content String
+
+  chunkIndex Int @default(0)
+
+  // Article label detected in the text, e.g. "Art. 50"
+  article String?
+
+  documentId Int
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model Chat {
+  id Int @id @default(autoincrement())
+
+  title String
+
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  conversations Conversation[]
+}
+
+// One question/answer turn. Also the audit journal required by section XI:
+// question, answer, sources consulted (with versions), and error reports.
+model Conversation {
+  id Int @id @default(autoincrement())
+
+  chatId Int
+
+  question String
+
+  answer String
+
+  sources Json?
+
+  // true when no relevant passage was found in the knowledge base
+  noSource Boolean @default(false)
+
+  flagged  Boolean   @default(false)
+  feedback String?
+  flaggedAt DateTime?
+
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+}

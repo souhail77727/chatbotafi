@@ -1,0 +1,31 @@
+# Local infrastructure for the AFI assistant.
+# PostgreSQL can also run natively (as on the development laptop); only Qdrant is required here.
+#   docker compose up -d qdrant
+services:
+  qdrant:
+    # Keep the server version aligned with @qdrant/js-client-rest (1.18.x)
+    image: qdrant/qdrant:v1.18.0
+    container_name: afi-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - afi_qdrant_storage:/qdrant/storage
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16
+    profiles: ["postgres"] # start only with: docker compose --profile postgres up -d
+    environment:
+      POSTGRES_DB: afi_chatbot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD} # set it in your shell or a .env next to this file
+    ports:
+      - "5432:5432"
+    volumes:
+      - afi_pg_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  afi_qdrant_storage:
+    name: afi_qdrant_storage
+  afi_pg_data:

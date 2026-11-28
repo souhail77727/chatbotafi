@@ -1,0 +1,193 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * AFI design tokens — source: Charte Graphique AFI (2023).
+ * Logo colours, supporting colours and typography in one place.
+ * UI usage (primary = deep blue, hover = ocean blue, accents = sky blue / green)
+ * is our application of the guide, which does not cover interfaces.
+ */
+:root {
+  /* Official logo colours */
+  --afi-yellow: #ffed00;
+  --afi-orange-red: #e94e1b;
+  --afi-copper: #ce651b;
+  --afi-green: #008d36;
+  --afi-sky: #04b4e3;
+  --afi-steel: #2c89aa; /* PDF prints #04B4E3 by mistake; RGB 44 137 170 */
+  --afi-ocean: #0a6fa9;
+  --afi-deep: #17598b;
+
+  /* Supporting colours (surfaces) */
+  --afi-mist: #e6e8f0;
+  --afi-blue-grey: #d4dfe4;
+  --afi-ice: #bad4db;
+  --afi-sage: #e3ecd6;
+  --afi-sand: #e0cbbd;
+  --afi-stone: #b3b4b1;
+
+  /* Darkened accents for text on white (WCAG AA) */
+  --afi-green-text: #006b29;
+  --afi-warm-text: #a8360f;
+
+  --font-afi: Arial, Helvetica, "Noto Kufi Arabic", "Segoe UI", Tahoma, sans-serif;
+
+  /* shadcn tokens mapped to the AFI palette */
+  --background: #ffffff;
+  --foreground: #1b2733;
+  --card: #ffffff;
+  --card-foreground: #1b2733;
+  --popover: #ffffff;
+  --popover-foreground: #1b2733;
+  --primary: var(--afi-deep);
+  --primary-foreground: #ffffff;
+  --secondary: var(--afi-mist);
+  --secondary-foreground: #1b2733;
+  --muted: #f3f5f8;
+  --muted-foreground: #556270;
+  --accent: var(--afi-blue-grey);
+  --accent-foreground: #12314d;
+  --destructive: #b42318;
+  --border: #d9dee5;
+  --input: #c9d1db;
+  --ring: var(--afi-sky);
+  --sidebar: #f7f9fb;
+  --sidebar-foreground: #1b2733;
+  --sidebar-primary: var(--afi-deep);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--afi-mist);
+  --sidebar-accent-foreground: #12314d;
+  --sidebar-border: #e2e6ec;
+  --sidebar-ring: var(--afi-sky);
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-afi);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-afi-deep: var(--afi-deep);
+  --color-afi-ocean: var(--afi-ocean);
+  --color-afi-sky: var(--afi-sky);
+  --color-afi-steel: var(--afi-steel);
+  --color-afi-green: var(--afi-green);
+  --color-afi-green-text: var(--afi-green-text);
+  --color-afi-orange: var(--afi-orange-red);
+  --color-afi-warm-text: var(--afi-warm-text);
+  --color-afi-yellow: var(--afi-yellow);
+  --color-afi-mist: var(--afi-mist);
+  --color-afi-blue-grey: var(--afi-blue-grey);
+  --color-afi-sage: var(--afi-sage);
+  --color-afi-sand: var(--afi-sand);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Brand signature: thin strip of the logo colours under the header (used once). */
+.afi-strip {
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    var(--afi-deep) 0 40%,
+    var(--afi-sky) 40% 58%,
+    var(--afi-green) 58% 76%,
+    var(--afi-yellow) 76% 88%,
+    var(--afi-orange-red) 88% 100%
+  );
+}
+
+/* Markdown rendered in assistant answers */
+.afi-markdown {
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+.afi-markdown > * + * {
+  margin-top: 0.6rem;
+}
+.afi-markdown h1,
+.afi-markdown h2,
+.afi-markdown h3 {
+  font-weight: 700;
+  color: var(--afi-deep);
+  font-size: 0.95rem;
+}
+.afi-markdown ul {
+  list-style: disc;
+  padding-inline-start: 1.25rem;
+}
+.afi-markdown ol {
+  list-style: decimal;
+  padding-inline-start: 1.25rem;
+}
+.afi-markdown li + li {
+  margin-top: 0.25rem;
+}
+.afi-markdown strong {
+  font-weight: 700;
+}
+.afi-markdown a {
+  color: var(--afi-ocean);
+  text-decoration: underline;
+}
+.afi-markdown table {
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.afi-markdown th,
+.afi-markdown td {
+  border: 1px solid var(--border);
+  padding: 0.3rem 0.5rem;
+  text-align: start;
+}
+.afi-markdown code {
+  background: var(--muted);
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+}
+.afi-markdown blockquote {
+  border-inline-start: 3px solid var(--afi-blue-grey);
+  padding-inline-start: 0.75rem;
+  color: var(--muted-foreground);
+}
