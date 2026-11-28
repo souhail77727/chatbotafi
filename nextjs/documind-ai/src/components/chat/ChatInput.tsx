@@ -5,7 +5,17 @@ import { SendHorizontal } from "lucide-react";
 
 const MAX_LENGTH = 4000;
 
-export default function ChatInput({ onSend, disabled }: { onSend: (message: string) => void; disabled?: boolean }) {
+export default function ChatInput({
+  onSend,
+  disabled,
+  placeholder = "Posez votre question (français, العربية, tounsi)…",
+  disclaimer,
+}: {
+  onSend: (message: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
+  disclaimer?: string;
+}) {
   const [value, setValue] = useState("");
 
   function submit() {
@@ -29,7 +39,7 @@ export default function ChatInput({ onSend, disabled }: { onSend: (message: stri
           }}
           rows={1}
           dir="auto"
-          placeholder="Posez votre question (français, العربية, tounsi)…"
+          placeholder={placeholder}
           aria-label="Votre question"
           className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none"
         />
@@ -43,8 +53,8 @@ export default function ChatInput({ onSend, disabled }: { onSend: (message: stri
         </button>
       </div>
       <p className="mt-2 text-center text-[11px] text-muted-foreground">
-        Assistant d&apos;information — les réponses ne remplacent pas un document officiel de l&apos;AFI. Toute décision
-        reste du ressort des structures habilitées.
+        {disclaimer ??
+          "Majed est un outil d'assistance : les décisions restent du ressort des personnes habilitées."}
       </p>
     </div>
   );

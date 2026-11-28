@@ -8,7 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { DatabaseService } from '../database/database.service';
-import { AuthUser, Role } from './auth.decorators';
+import { ALL_ROLES, AuthUser, Role } from './auth.decorators';
 import { hashPassword, verifyPassword } from './password';
 
 const TOKEN_TTL_SECONDS = 12 * 60 * 60;
@@ -99,6 +99,7 @@ export class AuthService {
     name: string;
     password: string;
     role?: Role;
+    direction?: string | null;
   }) {
     const email = input.email?.trim().toLowerCase();
     if (!email || !input.name || !input.password) {
@@ -109,7 +110,9 @@ export class AuthService {
         'Le mot de passe doit contenir au moins 10 caractères.',
       );
     }
-    const role: Role = input.role === 'ADMIN' ? 'ADMIN' : 'AGENT';
+    const role: Role = ALL_ROLES.includes(input.role as Role)
+      ? (input.role as Role)
+      : 'AGENT';
     const exists = await this.db.user.findUnique({ where: { email } });
     if (exists) throw new ConflictException('Cet utilisateur existe déjà.');
 
@@ -118,6 +121,7 @@ export class AuthService {
         email,
         name: input.name,
         role,
+        direction: input.direction?.trim() || null,
         passwordHash: hashPassword(input.password),
       },
     });
@@ -132,6 +136,7 @@ export class AuthService {
         email: true,
         name: true,
         role: true,
+        direction: true,
         active: true,
         createdAt: true,
       },
@@ -148,12 +153,17 @@ export class AuthService {
     email: string;
     name: string;
     role: string;
+    direction?: string | null;
   }): AuthUser {
     return {
       id: user.id,
       email: user.email,
       name: user.name,
-      role: user.role === 'ADMIN' ? 'ADMIN' : 'AGENT',
+      // Unknown roles fall back to the least privileged one.
+      role: ALL_ROLES.includes(user.role as Role)
+        ? (user.role as Role)
+        : 'AGENT',
+      direction: user.direction ?? null,
     };
   }
 }

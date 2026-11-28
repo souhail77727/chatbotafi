@@ -34,7 +34,11 @@ export class AuthGuard implements CanActivate {
 
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, targets);
     if (roles?.length && !roles.includes(request.user.role)) {
-      throw new ForbiddenException('Accès réservé aux administrateurs.');
+      throw new ForbiddenException(
+        roles.length === 1 && roles[0] === 'ADMIN'
+          ? 'Accès réservé aux administrateurs.'
+          : 'Vous n’avez pas les droits nécessaires pour cette opération.',
+      );
     }
     return true;
   }

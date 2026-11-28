@@ -1,16 +1,13 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
-
-import { DocumentsModule } from '../documents/documents.module';
-import { AiModule } from '../ai/ai.module';
 import { DatabaseModule } from '../database/database.module';
+import { MajedModule } from '../majed/majed.module';
 
 @Module({
-  imports: [DocumentsModule, AiModule, DatabaseModule],
-
+  imports: [DatabaseModule, forwardRef(() => MajedModule)],
   controllers: [ChatController],
-
   providers: [ChatService],
+  exports: [ChatService],
 })
 export class ChatModule {}

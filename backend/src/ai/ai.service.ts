@@ -96,7 +96,13 @@ LANGUE ET TON
    * The French wrapper and earlier French turns can pull the model into French:
    * make the answer language explicit when the question is written in Arabic script.
    */
-  languageInstruction(question: string): string {
+  languageInstruction(question: string, language?: 'fr' | 'ar' | 'tn'): string {
+    if (language === 'tn') {
+      return 'LANGUE DE RÉPONSE OBLIGATOIRE : dialecte tunisien (derja), dans l’alphabet utilisé par la question ; garde les termes juridiques officiels (noms des commissions, articles, intitulés des textes) en français ou en arabe standard, sans les traduire approximativement.\n';
+    }
+    if (language === 'ar') {
+      return 'LANGUE DE RÉPONSE OBLIGATOIRE : arabe (العربية), car la question est rédigée en arabe.\n';
+    }
     const letters = question.replace(/[\s\d\p{P}]/gu, '');
     const arabic = (question.match(/[؀-ۿ]/g) || []).length;
     return letters.length > 0 && arabic / letters.length > 0.5
@@ -108,6 +114,7 @@ LANGUE ET TON
     question: string,
     sources: ContextSource[],
     history: HistoryTurn[] = [],
+    language?: 'fr' | 'ar' | 'tn',
   ) {
     const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
       { role: 'system', content: this.systemPrompt() },
@@ -118,7 +125,7 @@ LANGUE ET TON
     }
     messages.push({
       role: 'user',
-      content: `CONTEXTE DOCUMENTAIRE (extraits retrouvés dans la base de connaissances AFI) :\n\n${this.buildContext(sources)}\n\n=====\n\nQUESTION : ${question}\n\n${this.languageInstruction(question)}Réponds en respectant strictement les règles impératives.`,
+      content: `CONTEXTE DOCUMENTAIRE (extraits retrouvés dans la base de connaissances AFI) :\n\n${this.buildContext(sources)}\n\n=====\n\nQUESTION : ${question}\n\n${this.languageInstruction(question, language)}Réponds en respectant strictement les règles impératives.`,
     });
 
     try {

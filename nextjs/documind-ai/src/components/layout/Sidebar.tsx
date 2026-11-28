@@ -3,8 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
+  Briefcase,
   Calculator,
+  ClipboardCheck,
   FileText,
+  Landmark,
+  Radar,
   LayoutDashboard,
   MessageSquare,
   Plus,
@@ -15,26 +20,36 @@ import {
 import { useChat } from "./MainLayout";
 import { useSession } from "@/components/providers/SessionProvider";
 import AfiLogo from "@/components/brand/AfiLogo";
+import { useI18n, type I18nKey } from "@/components/providers/LanguageProvider";
+import type { Role } from "@/lib/types";
 
-const menuItems = [
-  { name: "Assistant", href: "/chat", icon: MessageSquare, admin: false },
-  { name: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard, admin: false },
-  { name: "Base documentaire", href: "/documents", icon: FileText, admin: false },
-  { name: "Seuils art. 50", href: "/outils", icon: Calculator, admin: false },
-  { name: "Journal d'audit", href: "/logs", icon: ScrollText, admin: true },
+// roles: who sees the entry (the backend enforces the same rules).
+const ALL: Role[] = ["ADMIN", "AGENT", "DIRECTION", "MARCHES", "EXECUTION", "FINANCE"];
+const menuItems: { key: I18nKey; href: string; icon: typeof Bell; roles: Role[] }[] = [
+  { key: "nav.assistant", href: "/chat", icon: MessageSquare, roles: ALL },
+  { key: "nav.direction", href: "/direction", icon: Landmark, roles: ["ADMIN", "DIRECTION"] },
+  { key: "nav.marches", href: "/marches", icon: Briefcase, roles: ["ADMIN", "DIRECTION", "MARCHES", "EXECUTION", "FINANCE"] },
+  { key: "nav.alertes", href: "/alertes", icon: Bell, roles: ["ADMIN", "DIRECTION", "MARCHES", "EXECUTION", "FINANCE"] },
+  { key: "nav.validations", href: "/validations", icon: ClipboardCheck, roles: ["ADMIN", "DIRECTION", "MARCHES", "EXECUTION", "FINANCE"] },
+  { key: "nav.outils", href: "/outils", icon: Calculator, roles: ALL },
+  { key: "nav.documents", href: "/documents", icon: FileText, roles: ALL },
+  { key: "nav.dashboard", href: "/dashboard", icon: LayoutDashboard, roles: ALL },
+  { key: "nav.veille", href: "/veille", icon: Radar, roles: ["ADMIN"] },
+  { key: "nav.logs", href: "/logs", icon: ScrollText, roles: ["ADMIN"] },
 ];
 
 export default function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const { user } = useSession();
   const { createNewChat, loadChat, deleteChat, activeChatId, chats } = useChat();
+  const { t, dir } = useI18n();
 
   return (
     <>
       {open && <div className="fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={onClose} />}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-sidebar-border bg-sidebar transition-transform lg:static lg:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 start-0 z-40 flex w-72 flex-col border-e border-sidebar-border bg-sidebar transition-transform lg:static lg:translate-x-0 ${
+          open ? "translate-x-0" : dir === "rtl" ? "translate-x-full" : "-translate-x-full"
         }`}
       >
         {/* Logo: top left, on white, with its clear space */}
@@ -53,16 +68,16 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-afi-ocean focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Plus className="h-4 w-4" />
-            Nouvelle question
+            {t("nav.newQuestion")}
           </button>
         </div>
 
         <nav className="mt-4 space-y-1 px-3" aria-label="Navigation principale">
           {menuItems
-            .filter((item) => !item.admin || user?.role === "ADMIN")
+            .filter((item) => !!user && item.roles.includes(user.role))
             .map((item) => {
               const Icon = item.icon;
-              const active = pathname === item.href;
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
@@ -74,7 +89,7 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
                   }`}
                 >
                   <Icon className="h-4 w-4" />
-                  {item.name}
+                  {t(item.key)}
                 </Link>
               );
             })}
@@ -82,10 +97,10 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
 
         <div className="mt-5 flex-1 overflow-y-auto px-3 pb-4">
           <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Mes conversations
+            {t("nav.chats")}
           </p>
           {chats.length === 0 ? (
-            <p className="px-3 text-xs text-muted-foreground">Aucune conversation pour le moment.</p>
+            <p className="px-3 text-xs text-muted-foreground">{t("nav.noChats")}</p>
           ) : (
             <ul className="space-y-0.5">
               {chats.map((chat) => (
@@ -107,7 +122,7 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
                     onClick={() => {
                       if (confirm("Supprimer cette conversation ?")) deleteChat(chat.id);
                     }}
-                    className="ml-1 rounded p-1 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-destructive focus:opacity-100"
+                    className="ms-1 rounded p-1 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-destructive focus:opacity-100"
                     aria-label="Supprimer la conversation"
                   >
                     <Trash2 className="h-3.5 w-3.5" />

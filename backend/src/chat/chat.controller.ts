@@ -1,6 +1,8 @@
 import {
   Body,
   Controller,
+  forwardRef,
+  Inject,
   Delete,
   Get,
   Param,
@@ -11,26 +13,35 @@ import {
 import { ChatService } from './chat.service';
 import { CurrentUser, Roles } from '../auth/auth.decorators';
 import type { AuthUser } from '../auth/auth.decorators';
+import { MajedOrchestrator } from '../majed/orchestrator/majed.orchestrator';
 
 @Controller('chat')
 export class ChatController {
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    @Inject(forwardRef(() => MajedOrchestrator))
+    private readonly majed: MajedOrchestrator,
+  ) {}
 
   @Post('new')
   createNewChat(@CurrentUser() user: AuthUser) {
     return this.chatService.createNewChat(user);
   }
 
+  /** Same contract as before; answers now go through the Majed orchestrator. */
   @Post()
   chat(
     @CurrentUser() user: AuthUser,
-    @Body() body: { message: string; chatId?: number | null },
+    @Body()
+    body: {
+      message: string;
+      chatId?: number | null;
+      assistant?: string | null;
+      marcheId?: number | null;
+      language?: string | null;
+    },
   ) {
-    return this.chatService.getAnswer(
-      user,
-      body?.message,
-      body?.chatId ? Number(body.chatId) : undefined,
-    );
+    return this.majed.ask(user, body ?? {});
   }
 
   @Get('chats')

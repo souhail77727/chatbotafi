@@ -12,6 +12,7 @@ import { VectorModule } from './vector/vector.module';
 import { EmbeddingModule } from './embedding/embedding.module';
 import { AuthModule } from './auth/auth.module';
 import { ToolsModule } from './tools/tools.module';
+import { MajedModule } from './majed/majed.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { ToolsModule } from './tools/tools.module';
     VectorModule,
     EmbeddingModule,
     ToolsModule,
+    MajedModule,
   ],
   controllers: [AppController],
   providers: [AppService],

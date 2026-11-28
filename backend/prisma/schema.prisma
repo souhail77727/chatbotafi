@@ -15,12 +15,19 @@ model User {
   name         String
   passwordHash String
   role         String   @default("AGENT")
+  // Organisational unit (Majed scope for MARCHES / EXECUTION / FINANCE roles)
+  direction    String?
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
 
-  chats         Chat[]
-  conversations Conversation[]
-  documents     Document[]
+  chats               Chat[]
+  conversations       Conversation[]
+  documents           Document[]
+  marcheAccess        MarcheAccess[]
+  agentRuns           AgentRun[]
+  auditLogs           AuditLog[]
+  validationRequests  ValidationRequest[] @relation("ValidationRequester")
+  validationDecisions ValidationRequest[] @relation("ValidationDecider")
 }
 
 // A knowledge-base document. Metadata follows section II / BF17 of the AFI
@@ -119,10 +126,284 @@ model Conversation {
   feedback String?
   flaggedAt DateTime?
 
+  // Majed routing (null for turns recorded before the multi-agent orchestrator)
+  assistant  String?
+  intent     String?
+  language   String?
+  agentRunId Int?
+
   userId Int?
   user   User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 
   chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// Majed multi-agent: procurement data. Every value is entered by an authorised
+// AFI user or imported; Majed never creates or changes a contract on its own.
+// ---------------------------------------------------------------------------
+
+model Marche {
+  id         Int     @id @default(autoincrement())
+  reference  String  @unique
+  objet      String
+  // TRAVAUX, FOURNITURES, SERVICES, ETUDES
+  nature     String
+  secteurTic Boolean @default(false)
+  // APPEL_OFFRES, PROCEDURE_SIMPLIFIEE, CONSULTATION, NEGOCIATION, AUTRE
+  procedure  String  @default("APPEL_OFFRES")
+  // PROGRAMME, EN_PREPARATION, PUBLIE, EN_EVALUATION, ATTRIBUE, NOTIFIE,
+  // EN_EXECUTION, SUSPENDU, RECEPTION_PROVISOIRE, RECEPTION_DEFINITIVE, CLOS, RESILIE
+  status     String  @default("PROGRAMME")
+  direction  String?
+  annee      Int?
+
+  montantEstime  Float?
+  montantContrat Float?
+  titulaire      String?
+
+  // Key dates (entered from the corresponding documents)
+  datePrevueLancement DateTime?
+  dateLancement       DateTime?
+  dateOuverture       DateTime?
+  dateNotification    DateTime?
+
+  // Contractual execution period (from the contract documents)
+  delaiExecution Int?
+  // CALENDAIRES or OUVRABLES, as written in the contract
+  delaiUnite     String?
+  delaiSource    String?
+
+  // Delay penalties: contract parameters, never defaults coded in Majed
+  penaliteTauxJournalier Float?
+  // MONTANT_CONTRAT (default) or MONTANT_ACTUALISE
+  penaliteBase           String?
+  penalitePlafond        Float?
+  penaliteSource         String?
+
+  // Progress declared by the technical department (0-100)
+  avancementPhysique Float?
+  avancementPrevu    Float?
+
+  confidential Boolean @default(false)
+  // Fictitious demonstration data (never real AFI data)
+  isDemo       Boolean @default(false)
+
+  createdById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  access      MarcheAccess[]
+  ordres      OrdreService[]
+  avenants    Avenant[]
+  decomptes   Decompte[]
+  garanties   Garantie[]
+  receptions  Reception[]
+  alerts      Alert[]
+  validations ValidationRequest[]
+}
+
+model MarcheAccess {
+  id       Int    @id @default(autoincrement())
+  userId   Int
+  marcheId Int
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  marche   Marche @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, marcheId])
+}
+
+model OrdreService {
+  id        Int      @id @default(autoincrement())
+  marcheId  Int
+  marche    Marche   @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  numero    String
+  // DEMARRAGE, ARRET, REPRISE, PROLONGATION, AUTRE
+  type      String
+  date      DateTime
+  // Days added by a PROLONGATION order
+  jours     Int?
+  objet     String?
+  pieceRef  String?
+  validated Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Avenant {
+  id            Int       @id @default(autoincrement())
+  marcheId      Int
+  marche        Marche    @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  numero        String
+  objet         String
+  montantDelta  Float?
+  joursDelta    Int?
+  // PROJET, APPROUVE, REJETE (status recorded by a human)
+  status        String    @default("PROJET")
+  dateSignature DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+model Decompte {
+  id               Int       @id @default(autoincrement())
+  marcheId         Int
+  marche           Marche    @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  numero           String
+  // PROVISOIRE, DEFINITIF
+  type             String    @default("PROVISOIRE")
+  montant          Float
+  dateDepot        DateTime?
+  dateConstatation DateTime?
+  dateMandatement  DateTime?
+  datePaiement     DateTime?
+  montantPaye      Float?
+  // DEPOSE, CONSTATE, MANDATE, PAYE (declared by the finance department)
+  status           String    @default("DEPOSE")
+  createdAt        DateTime  @default(now())
+}
+
+model Garantie {
+  id           Int       @id @default(autoincrement())
+  marcheId     Int
+  marche       Marche    @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  // PROVISOIRE, DEFINITIVE, RETENUE_GARANTIE, AVANCE
+  type         String
+  montant      Float?
+  banque       String?
+  dateEmission DateTime?
+  dateEcheance DateTime?
+  // ACTIVE, MAINLEVEE, RESTITUEE, EXPIREE
+  status       String    @default("ACTIVE")
+  createdAt    DateTime  @default(now())
+}
+
+model Reception {
+  id        Int      @id @default(autoincrement())
+  marcheId  Int
+  marche    Marche   @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  // PROVISOIRE, DEFINITIVE
+  type      String
+  date      DateTime
+  reserves  String?
+  pvRef     String?
+  createdAt DateTime @default(now())
+}
+
+model PublicHoliday {
+  id    Int      @id @default(autoincrement())
+  date  DateTime @unique
+  label String
+}
+
+// Validation by AFI of one version of a rule of the Majed rules engine.
+model RuleValidation {
+  id            Int      @id @default(autoincrement())
+  ruleCode      String
+  ruleVersion   String
+  validatedById Int?
+  comment       String?
+  validatedAt   DateTime @default(now())
+
+  @@unique([ruleCode, ruleVersion])
+}
+
+model Alert {
+  id        Int       @id @default(autoincrement())
+  // Deduplication key, e.g. "GARANTIE_ECHEANCE:12"
+  key       String    @unique
+  type      String
+  // INFO, ATTENTION, CRITIQUE
+  severity  String
+  title     String
+  message   String
+  basis     Json?
+  marcheId  Int?
+  marche    Marche?   @relation(fields: [marcheId], references: [id], onDelete: Cascade)
+  dueDate   DateTime?
+  // OPEN, ACK, RESOLVED
+  status    String    @default("OPEN")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// A request for a decision that only an authorised person can take.
+// Majed may prepare it; deciding it records the human decision, nothing else.
+model ValidationRequest {
+  id            Int       @id @default(autoincrement())
+  // ATTRIBUTION, NOTIFICATION, PAIEMENT, AVENANT, RECEPTION, DECOMPTE, RESILIATION, AUTRE
+  type          String
+  title         String
+  draft         String
+  payload       Json?
+  marcheId      Int?
+  marche        Marche?   @relation(fields: [marcheId], references: [id], onDelete: SetNull)
+  requestedById Int?
+  requestedBy   User?     @relation("ValidationRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  // PENDING, APPROVED, REJECTED
+  status        String    @default("PENDING")
+  decidedById   Int?
+  decidedBy     User?     @relation("ValidationDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt     DateTime?
+  comment       String?
+  createdAt     DateTime  @default(now())
+}
+
+model AgentRun {
+  id         Int      @id @default(autoincrement())
+  userId     Int?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  question   String
+  language   String
+  domain     String
+  assistant  String
+  intent     String
+  status     String
+  agents     Json
+  trace      Json
+  durationMs Int
+  createdAt  DateTime @default(now())
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  userId     Int?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  resource   String?
+  resourceId String?
+  // ALLOWED, DENIED, ERROR
+  outcome    String
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model WatchSource {
+  id            Int             @id @default(autoincrement())
+  name          String
+  url           String          @unique
+  category      String
+  active        Boolean         @default(true)
+  lastCheckedAt DateTime?
+  lastHash      String?
+  createdAt     DateTime        @default(now())
+  snapshots     WatchSnapshot[]
+}
+
+model WatchSnapshot {
+  id         Int         @id @default(autoincrement())
+  sourceId   Int
+  source     WatchSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  fetchedAt  DateTime    @default(now())
+  // OK, ERROR
+  status     String
+  httpStatus Int?
+  hash       String?
+  changed    Boolean     @default(false)
+  // Links found on the page, and links new since the previous snapshot
+  links      Json?
+  newLinks   Json?
+  error      String?
 }

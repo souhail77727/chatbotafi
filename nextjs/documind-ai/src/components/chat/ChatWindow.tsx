@@ -4,7 +4,15 @@ import { useEffect, useRef } from "react";
 import ChatMessage from "./ChatMessage";
 import type { Message } from "@/lib/types";
 
-export default function ChatWindow({ messages, isLoading }: { messages: Message[]; isLoading: boolean }) {
+export default function ChatWindow({
+  messages,
+  isLoading,
+  thinking = "Majed analyse votre demande…",
+}: {
+  messages: Message[];
+  isLoading: boolean;
+  thinking?: string;
+}) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLDivElement>(null);
 
@@ -23,14 +31,17 @@ export default function ChatWindow({ messages, isLoading }: { messages: Message[
     <div className="mx-auto w-full max-w-4xl space-y-5 px-4 py-6" aria-live="polite">
       {messages.map((message, index) => (
         <div key={`${message.conversationId ?? "m"}-${index}`} ref={index === messages.length - 1 ? lastRef : undefined}>
-          <ChatMessage message={message} />
+          <ChatMessage
+            message={message}
+            question={message.role === "assistant" ? messages[index - 1]?.content : undefined}
+          />
         </div>
       ))}
 
       {isLoading && (
         <div className="flex gap-3">
           <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-white sm:flex">
-            <span className="text-[10px] font-bold text-afi-deep">AFI</span>
+            <span className="text-[11px] font-bold text-afi-deep">M</span>
           </div>
           <div className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-2">
@@ -39,7 +50,7 @@ export default function ChatWindow({ messages, isLoading }: { messages: Message[
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-afi-sky [animation-delay:-0.15s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-afi-green" />
               </span>
-              Recherche dans la base documentaire…
+              {thinking}
             </span>
           </div>
         </div>

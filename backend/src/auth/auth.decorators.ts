@@ -4,13 +4,27 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 
-export type Role = 'ADMIN' | 'AGENT';
+// ADMIN: administrateur juridique; AGENT: consultation juridique;
+// DIRECTION: Direction Générale; MARCHES: service des marchés (passation);
+// EXECUTION: direction technique; FINANCE: direction financière.
+export type Role =
+  'ADMIN' | 'AGENT' | 'DIRECTION' | 'MARCHES' | 'EXECUTION' | 'FINANCE';
+
+export const ALL_ROLES: Role[] = [
+  'ADMIN',
+  'AGENT',
+  'DIRECTION',
+  'MARCHES',
+  'EXECUTION',
+  'FINANCE',
+];
 
 export interface AuthUser {
   id: number;
   email: string;
   name: string;
   role: Role;
+  direction?: string | null;
 }
 
 export const IS_PUBLIC_KEY = 'isPublic';

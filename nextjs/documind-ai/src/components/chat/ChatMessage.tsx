@@ -5,10 +5,11 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AlertTriangle, Flag, Info, User } from "lucide-react";
 import SourceCard from "./SourceCard";
+import MajedPanel from "./MajedPanel";
 import type { Message } from "@/lib/types";
 import { apiRequest, errorMessage } from "@/lib/api";
 
-export default function ChatMessage({ message }: { message: Message }) {
+export default function ChatMessage({ message, question }: { message: Message; question?: string }) {
   const isUser = message.role === "user";
   const [flagged, setFlagged] = useState(!!message.flagged);
   const [flagOpen, setFlagOpen] = useState(false);
@@ -58,7 +59,7 @@ export default function ChatMessage({ message }: { message: Message }) {
   return (
     <div className="flex gap-3">
       <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-white sm:flex">
-        <span className="text-[10px] font-bold text-afi-deep">AFI</span>
+        <span className="text-[11px] font-bold text-afi-deep" title="Majed">M</span>
       </div>
       <div
         className={`min-w-0 max-w-[92%] rounded-xl rounded-es-sm border bg-card px-4 py-3 ${
@@ -75,6 +76,8 @@ export default function ChatMessage({ message }: { message: Message }) {
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
           </div>
         )}
+
+        {message.majed && !message.error && <MajedPanel majed={message.majed} question={question} />}
 
         {message.noSource && (
           <p className="mt-3 flex items-center gap-2 rounded-md bg-afi-mist px-3 py-2 text-xs text-afi-deep">

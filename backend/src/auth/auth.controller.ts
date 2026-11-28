@@ -41,6 +41,7 @@ export class AuthController {
       name: string;
       password: string;
       role?: Role;
+      direction?: string;
     },
   ) {
     return this.authService.createUser(body);

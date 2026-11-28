@@ -1,175 +1,75 @@
 import {
-  BadRequestException,
   ForbiddenException,
   Injectable,
-  Logger,
   NotFoundException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
-import {
-  DocumentsService,
-  RetrievedChunk,
-} from '../documents/documents.service';
-import { AiService, ContextSource } from '../ai/ai.service';
 import { DatabaseService } from '../database/database.service';
 import { AuthUser } from '../auth/auth.decorators';
+import type { AnswerSource } from '../majed/contracts/agent.types';
 
-const MAX_QUESTION_LENGTH = 4000;
+export type { AnswerSource };
+
 const HISTORY_TURNS = 3;
 
-const NO_SOURCE_ANSWER = {
-  fr: "Cette information ne figure pas dans la base documentaire de l'AFI disponible pour l'assistant. Je ne peux donc pas vous donner de réponse sourcée. Reformulez votre question, ou adressez-vous au service des marchés ou à l'administrateur juridique de l'AFI.",
-  ar: 'هذه المعلومة غير موجودة في القاعدة الوثائقية المتاحة للمساعد بالوكالة العقارية الصناعية، لذلك لا يمكنني تقديم إجابة موثّقة. يرجى إعادة صياغة السؤال أو التوجه إلى مصلحة الصفقات أو المسؤول القانوني بالوكالة.',
-};
-
-export interface AnswerSource {
-  key: string;
-  chunkId: number;
-  documentId: number;
-  document: string;
-  title: string;
-  article: string | null;
-  content: string;
-  score: number;
-  sourceType: string;
-  sourceTypeLabel: string;
-  legalStatus: string;
-  legalStatusLabel: string;
-  reference: string | null;
-  version: string | null;
-  sourceUrl: string | null;
-  validated: boolean;
+export interface TurnToSave {
+  answer: string;
+  sources: AnswerSource[];
+  noSource: boolean;
+  assistant?: string;
+  intent?: string;
+  language?: string;
+  agentRunId?: number;
 }
 
 /**
- * Chat orchestration: the DocuMind RAG flow (question → embedding → Qdrant →
- * context → LLM → answer + sources) with per-user chats, source metadata
- * saved with each turn (audit journal), and error reports.
+ * Conversations: per-user chats and turns (the audit journal of section XI).
+ * Answers are produced by the Majed orchestrator (POST /chat and
+ * POST /majed/ask); this service stores and reads them.
  */
 @Injectable()
 export class ChatService {
-  private readonly logger = new Logger(ChatService.name);
+  constructor(private databaseService: DatabaseService) {}
 
-  constructor(
-    private documentsService: DocumentsService,
-    private aiService: AiService,
-    private databaseService: DatabaseService,
-  ) {}
+  /** Last turns of a chat that had sources, for follow-up questions. */
+  async recentTurns(chatId: number) {
+    const history = await this.databaseService.conversation.findMany({
+      where: { chatId, noSource: false },
+      orderBy: { createdAt: 'desc' },
+      take: HISTORY_TURNS,
+      select: { question: true, answer: true },
+    });
+    return history.reverse();
+  }
 
-  async getAnswer(user: AuthUser, rawMessage: string, chatId?: number) {
-    const message = (rawMessage ?? '').trim();
-    if (!message) {
-      throw new BadRequestException('Veuillez saisir une question.');
-    }
-    if (message.length > MAX_QUESTION_LENGTH) {
-      throw new BadRequestException(
-        `La question est trop longue (${MAX_QUESTION_LENGTH} caractères maximum).`,
-      );
-    }
-
-    if (chatId) {
-      await this.getOwnedChat(user, chatId);
-    }
-    // A new chat is only created once an answer exists (no empty chats on errors).
-    const ensureChat = async (): Promise<number> => {
-      if (!chatId) {
-        const chat = await this.databaseService.chat.create({
-          data: { title: message.substring(0, 60), userId: user.id },
-        });
-        chatId = chat.id;
-      }
-      return chatId;
-    };
-
-    // 1-7. Retrieval in Qdrant
-    let retrieved: RetrievedChunk[];
-    try {
-      retrieved = (await this.documentsService.searchDocuments(message))
-        .results;
-    } catch (error: any) {
-      this.logger.error(`Retrieval failed: ${error?.message}`);
-      throw new ServiceUnavailableException(
-        'La base de connaissances est momentanément indisponible (recherche sémantique). Veuillez réessayer dans quelques instants.',
-      );
-    }
-
-    // No relevant passage: never let the LLM answer from general knowledge.
-    if (retrieved.length === 0) {
-      const answer = this.isArabic(message)
-        ? NO_SOURCE_ANSWER.ar
-        : NO_SOURCE_ANSWER.fr;
-      const turn = await this.databaseService.conversation.create({
-        data: {
-          chatId: await ensureChat(),
-          question: message,
-          answer,
-          sources: [],
-          noSource: true,
-          userId: user.id,
-        },
+  /** A new chat is only created once an answer exists (no empty chats on errors). */
+  async saveTurn(
+    user: AuthUser,
+    chatId: number | undefined,
+    question: string,
+    turn: TurnToSave,
+  ) {
+    let id = chatId;
+    if (!id) {
+      const chat = await this.databaseService.chat.create({
+        data: { title: question.substring(0, 60), userId: user.id },
       });
-      return {
-        answer,
-        sources: [],
-        chatId,
-        conversationId: turn.id,
-        noSource: true,
-      };
+      id = chat.id;
     }
-
-    const sources: AnswerSource[] = retrieved.map((r, i) => ({
-      key: `S${i + 1}`,
-      chunkId: r.chunkId,
-      documentId: r.documentId,
-      document: r.document,
-      title: r.title,
-      article: r.article,
-      content: r.content,
-      score: Math.round(r.score * 1000) / 1000,
-      sourceType: r.sourceType,
-      sourceTypeLabel: r.sourceTypeLabel,
-      legalStatus: r.legalStatus,
-      legalStatusLabel: r.legalStatusLabel,
-      reference: r.reference,
-      version: r.version,
-      sourceUrl: r.sourceUrl,
-      validated: r.validated,
-    }));
-
-    // 8. Context + question (+ short history for follow-ups) to the LLM
-    const history = chatId
-      ? await this.databaseService.conversation.findMany({
-          where: { chatId, noSource: false },
-          orderBy: { createdAt: 'desc' },
-          take: HISTORY_TURNS,
-          select: { question: true, answer: true },
-        })
-      : [];
-
-    const answer = await this.aiService.generateAnswer(
-      message,
-      sources as ContextSource[],
-      history.reverse(),
-    );
-
-    // 9. Save the turn with its sources (journal) and return
-    const turn = await this.databaseService.conversation.create({
+    const saved = await this.databaseService.conversation.create({
       data: {
-        chatId: await ensureChat(),
-        question: message,
-        answer,
-        sources: sources as any,
+        chatId: id,
+        question,
+        answer: turn.answer,
+        sources: turn.sources as any,
+        noSource: turn.noSource,
         userId: user.id,
+        assistant: turn.assistant ?? null,
+        intent: turn.intent ?? null,
+        language: turn.language ?? null,
+        agentRunId: turn.agentRunId ?? null,
       },
     });
-
-    return {
-      answer,
-      sources,
-      chatId,
-      conversationId: turn.id,
-      noSource: false,
-    };
+    return { chatId: id, conversationId: saved.id };
   }
 
   createNewChat(user: AuthUser) {
@@ -188,9 +88,45 @@ export class ChatService {
 
   async getChatHistory(user: AuthUser, chatId: number) {
     await this.getOwnedChat(user, chatId);
-    return this.databaseService.conversation.findMany({
+    const turns = await this.databaseService.conversation.findMany({
       where: { chatId },
       orderBy: { createdAt: 'asc' },
+    });
+    // Attach the Majed routing details (calculations, warnings, agents).
+    const ids = turns
+      .map((t) => t.agentRunId)
+      .filter((id): id is number => !!id);
+    const runs = ids.length
+      ? await this.databaseService.agentRun.findMany({
+          where: { id: { in: ids } },
+        })
+      : [];
+    const byId = new Map(runs.map((r) => [r.id, r]));
+    return turns.map((t) => {
+      const run = t.agentRunId ? byId.get(t.agentRunId) : undefined;
+      const trace = (run?.trace ?? {}) as Record<string, any>;
+      return {
+        ...t,
+        majed: run
+          ? {
+              agentRunId: run.id,
+              status: run.status,
+              domain: run.domain,
+              assistant: run.assistant,
+              intent: run.intent,
+              language: run.language,
+              agents: run.agents,
+              calculations: trace.calculations ?? [],
+              data: trace.data ?? null,
+              missing: trace.missing ?? [],
+              warnings: trace.warnings ?? [],
+              humanValidation: trace.humanValidation ?? null,
+              marcheId: trace.marcheId ?? null,
+              trace: trace.steps ?? [],
+              durationMs: run.durationMs,
+            }
+          : null,
+      };
     });
   }
 
@@ -261,17 +197,12 @@ export class ChatService {
     return { conversations, chats, flagged, unanswered };
   }
 
-  private async getOwnedChat(user: AuthUser, chatId: number) {
+  async getOwnedChat(user: AuthUser, chatId: number) {
     const chat = await this.databaseService.chat.findUnique({
       where: { id: chatId },
     });
     if (!chat) throw new NotFoundException('Conversation introuvable.');
     if (chat.userId !== user.id) throw new ForbiddenException();
     return chat;
-  }
-
-  private isArabic(text: string) {
-    const arabic = (text.match(/[؀-ۿ]/g) || []).length;
-    return arabic > text.replace(/\s/g, '').length * 0.3;
   }
 }

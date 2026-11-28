@@ -38,6 +38,8 @@ export interface RetrievedChunk {
   publishedAt: Date | null;
   sourceUrl: string | null;
   validated: boolean;
+  /** Assistant scope of the document (Passation, Exécution, DG, Général) */
+  product?: string;
 }
 
 const DOCX_MIME =
@@ -135,6 +137,7 @@ export class DocumentsService {
           publishedAt: d.publishedAt,
           sourceUrl: d.sourceUrl,
           validated: d.validated,
+          product: d.product,
         };
       })
       // Keep Qdrant's relevance order (findMany does not preserve it).
