@@ -200,7 +200,13 @@ export class MonitoringAgent implements OnModuleInit, OnModuleDestroy {
       if (res.status >= 400) error = `HTTP ${res.status}`;
       else digest = digestHtml(res.text, source.url);
     } catch (e: any) {
-      error = String(e?.message || e).slice(0, 300);
+      // Keep the underlying cause (e.g. CERT_HAS_EXPIRED): TLS errors are
+      // reported, never bypassed.
+      const cause = e?.cause?.code || e?.cause?.message;
+      error = `${String(e?.message || e)}${cause ? ` (${cause})` : ''}`.slice(
+        0,
+        300,
+      );
     }
 
     if (!digest) {
@@ -282,7 +288,11 @@ export class MonitoringAgent implements OnModuleInit, OnModuleDestroy {
       results,
       summary: results.some((r: any) => r.changed || r.newLinks?.length)
         ? 'Des changements ont été détectés : voir les alertes de veille.'
-        : 'Aucune nouvelle publication détectée.',
+        : results.length > 0 && results.every((r: any) => r.status === 'ERROR')
+          ? 'La vérification a échoué pour toutes les sources : aucune conclusion ne peut être tirée (voir les erreurs).'
+          : results.some((r: any) => r.status === 'ERROR')
+            ? 'Aucune nouvelle publication détectée sur les sources consultées ; certaines sources sont en erreur.'
+            : 'Aucune nouvelle publication détectée.',
     };
   }
 

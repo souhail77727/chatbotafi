@@ -352,6 +352,17 @@ describe('Monitoring agent', () => {
     expect(db.alert.upsert).not.toHaveBeenCalled();
   });
 
+  it('does not claim "no new publication" when every source failed', async () => {
+    const { agent } = monitoring(
+      Object.assign(new Error('fetch failed'), {
+        cause: { code: 'CERT_HAS_EXPIRED' },
+      }),
+    );
+    const r = await agent.checkAll(null);
+    expect(r.summary).toContain('a échoué');
+    expect((r.results[0] as any).error).toContain('CERT_HAS_EXPIRED');
+  });
+
   it('reports "no new publication" when nothing changed', async () => {
     const { agent } = monitoring([{ status: 200, text: html([]) }]);
     expect((await agent.checkAll(null)).summary).toContain(

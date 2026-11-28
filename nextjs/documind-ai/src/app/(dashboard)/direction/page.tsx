@@ -102,7 +102,7 @@ export default function DirectionPage() {
           <StatsCard title="Engagements" value={dt(dash.engagements)} hint={dash.definitions.engagements} icon={Banknote} />
           <StatsCard title="Paiements déclarés" value={dt(dash.paiementsDeclares)} hint={`Taux : ${dash.tauxPaiement ?? "—"} %`} icon={TrendingUp} />
           <StatsCard title="Avancement moyen" value={dash.avancementMoyen == null ? "—" : `${dash.avancementMoyen} %`} hint={dash.definitions.avancementMoyen} icon={Gauge} />
-          <StatsCard title="Marchés en retard" value={`${dash.marchesEnRetard} / ${dash.marchesEnExecution}`} hint={dash.definitions.marchesEnRetard} icon={Clock} />
+          <StatsCard title="Marchés en retard" value={`${dash.marchesEnRetard} sur ${dash.marchesEnExecution}`} hint={dash.definitions.marchesEnRetard} icon={Clock} />
           <StatsCard title="Données incomplètes" value={dash.marchesDonneesIncompletes} hint="Marchés en exécution dont le retard ne peut pas être calculé" icon={AlertTriangle} />
         </div>
       </section>

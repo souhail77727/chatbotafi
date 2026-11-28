@@ -1,116 +1,124 @@
-# Assistant IA pour les marchés publics — AFI
+# Majed — Assistant IA multi-agents pour les marchés publics (AFI)
 
-Prototype d’assistant IA multilingue dédié à l’accompagnement du cycle de vie des marchés publics, développé autour des technologies RAG (Retrieval-Augmented Generation).
+Majed accompagne le cycle de vie des marchés publics de l'Agence Foncière Industrielle :
+questions réglementaires sourcées, calculs déterministes de délais, seuils et pénalités, suivi de
+l'exécution et pilotage du portefeuille par la Direction Générale. Il répond en français, en arabe
+et en tunisien.
 
-Le projet vise à faciliter la recherche et la compréhension des informations réglementaires en français et en arabe, avec des réponses contextualisées et des références aux sources documentaires.
+> **Statut :** prototype technique. Ce dépôt n'est ni une publication officielle de l'AFI, ni une
+> validation ou une mise en production par celle-ci. Majed est un outil d'assistance : il
+> n'attribue, n'élimine, n'approuve, ne signe, ne notifie, ne paie et ne modifie aucun contrat.
 
-> **Statut :** prototype technique. Ce dépôt ne constitue pas une publication officielle de l’Agence Foncière Industrielle (AFI), ni une preuve de validation ou de mise en production par celle-ci.
+Documentation détaillée :
 
-## Fonctionnalités
+- [`docs/MAJED_FUNCTIONAL_AUDIT.md`](docs/MAJED_FUNCTIONAL_AUDIT.md) — audit de départ
+- [`docs/MAJED_MULTI_AGENT_ARCHITECTURE.md`](docs/MAJED_MULTI_AGENT_ARCHITECTURE.md) — architecture, contrats, routage, permissions, RAG
+- [`docs/MAJED_AGENT_CATALOG.md`](docs/MAJED_AGENT_CATALOG.md) — chaque agent, ses outils, limites, tests et statut
+- [`docs/MAJED_RAPPORT_FINAL.md`](docs/MAJED_RAPPORT_FINAL.md) — rapport final et procédures de test
 
-- Assistant conversationnel multilingue.
-- Recherche sémantique dans une base documentaire.
-- Génération de réponses contextualisées à partir des documents disponibles.
-- Affichage des sources associées aux réponses.
-- Import et gestion de documents.
-- Gestion des utilisateurs et des rôles.
-- Historique des conversations.
-- Outil de vérification déterministe de certains seuils réglementaires.
+## Architecture
 
-## Architecture technique
+```
+Utilisateur ─► Majed Orchestrator (langue, rôle, intention, routage, fusion, trace)
+                 ├─ Assistant Passation ──────────┐
+                 ├─ Assistant Suivi d'exécution ──┼─► Agent juridique (Qdrant + lexical + LLM)
+                 └─ Assistant Direction Générale ─┘   Moteur de règles (fonctions pures, versionné)
+                                                      Agent documentaire · Agent analytique
+                                                      Agent de veille · Agent de contrôle et d'audit
+```
 
 | Composant | Technologie |
 |---|---|
-| Frontend | Next.js 16, React, TypeScript |
-| Backend | NestJS 11, Node.js |
+| Frontend | Next.js 16, React 19, TypeScript (FR / AR / TN, RTL) |
+| Backend | NestJS 11 (`backend/src/majed/` pour le multi-agents) |
 | Base de données | PostgreSQL, Prisma |
 | Base vectorielle | Qdrant |
-| Embeddings | Gemini |
-| Génération IA | OpenRouter |
-
-### Fonctionnement RAG
-
-1. Importation des documents.
-2. Extraction et découpage du contenu en segments.
-3. Génération des embeddings.
-4. Indexation dans Qdrant.
-5. Recherche des passages pertinents à partir de la question.
-6. Génération d'une réponse contextualisée avec références aux sources.
+| Embeddings | Gemini `gemini-embedding-001` |
+| Génération | OpenRouter (agent juridique uniquement) |
 
 ## Installation
 
-### Prérequis
-
-- Node.js 20+
-- PostgreSQL
-- Docker Desktop
-- Clés API des fournisseurs IA configurés
-
-### 1. Démarrer Qdrant
+Prérequis : Node.js 20+, PostgreSQL, Docker Desktop (Qdrant), clés Gemini et OpenRouter.
 
 ```bash
 docker compose up -d qdrant
+cd backend && npm install
+cp .env.example .env        # renseigner les valeurs (jamais dans Git)
+npx prisma migrate deploy   # migrations additives, dont 20261128180000_majed_multi_agent
+npm run build && npm run start:prod
+cd ../nextjs/documind-ai && npm install && npm run dev
 ```
 
-### 2. Configurer le backend
+Démarrage rapide sous Windows : `powershell -ExecutionPolicy Bypass -File .\start-afi.ps1`
+(API 3101, site 3100). Ne jamais réinitialiser Docker Desktop : le volume Qdrant contient l'index.
 
-```bash
-cd backend
-npm install
-```
+Comptes : `AFI_USER_PASSWORD=... npm run user:create -- <email> "<nom>" <ROLE> [direction]`, avec
+`ROLE` = `ADMIN`, `AGENT`, `DIRECTION`, `MARCHES`, `EXECUTION` ou `FINANCE`.
 
-Créer un fichier `.env` à partir de `.env.example`, puis renseigner les variables d'environnement nécessaires.
+Données de démonstration **fictives** (références `DEMO-…`, `isDemo = true`) :
+`npm run demo:seed` (création) / `npm run demo:seed -- --remove` (suppression).
 
-```bash
-npx prisma migrate deploy
-npm run build
-npm run start:prod
-```
+### Variables d'environnement (voir `backend/.env.example`)
 
-### 3. Configurer le frontend
+`DATABASE_URL`, `AUTH_SECRET`, `PORT`, `FRONTEND_URL`, `GEMINI_API_KEY`, `EMBEDDING_MODEL`,
+`EMBEDDING_DIMENSIONS`, `OPENROUTER_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`, `QDRANT_URL`,
+`QDRANT_API_KEY`, `QDRANT_COLLECTION`, `RAG_TOP_K`, `RAG_SCORE_THRESHOLD`, `AFI_ASSISTANT_NAME`,
+`AFI_ESCALATION_CONTACT`, `MONITORING_INTERVAL_HOURS` (0 = veille à la demande uniquement).
+Frontend : `NEXT_PUBLIC_API_URL`.
 
-```bash
-cd ../nextjs/documind-ai
-npm install
-```
+## APIs principales
 
-Créer un fichier `.env.local` à partir de `.env.example`, puis configurer l'URL de l'API.
+| Route | Rôle |
+|---|---|
+| `POST /chat`, `POST /majed/ask` | orchestrateur (contrat `/chat` inchangé, champs `majed` ajoutés) |
+| `GET /majed/assistants` | catalogue et capacités de l'utilisateur |
+| `GET /rules`, `POST /rules/compute`, `POST /rules/:code/validate`, `/rules/holidays` | moteur de règles |
+| `GET/POST /marches`, `/marches/:id`, `/marches/:id/{ordres-service,decomptes,garanties,avenants,receptions}`, `/marches/import` | données des marchés |
+| `GET /analytics/{dashboard,late,risks,finance,deadlines}` | indicateurs |
+| `GET /alerts`, `POST /alerts/refresh`, `POST /alerts/:id/ack` | alertes |
+| `GET/POST /monitoring/...` | veille (admin) |
+| `GET/POST /validations`, `POST /validations/:id/decide` | validation humaine |
+| `GET /audit/logs`, `GET /majed/runs` | journaux (admin) |
 
-```bash
-npm run dev
-```
+Les routes existantes (`/auth`, `/documents`, `/tools`, `/chat/*`, `/health`) sont conservées.
 
-## Démarrage rapide sous Windows
+## Guide utilisateur
 
-Après la configuration initiale :
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\start-afi.ps1
-```
-
-Le script démarre les services nécessaires et ouvre l'application dans le navigateur.
-
-Ports par défaut :
-- Frontend : `3100`
-- Backend : `3101`
+1. **Assistant Majed** : posez votre question ; choisissez éventuellement l'assistant (Passation,
+   Suivi d'exécution, Direction Générale). Sous chaque réponse : assistant et intention retenus,
+   calculs détaillés avec leur fondement et leur statut de validation AFI, informations manquantes,
+   points de vigilance, sources citées et trace des agents appelés.
+2. **Marchés** : saisie et consultation des marchés de votre périmètre, OS, décomptes, garanties.
+3. **Direction Générale** : indicateurs, retards, risques, engagements, échéances.
+4. **Alertes**, **Validations**, **Outils de calcul** (art. 50, délais, comparaison des offres),
+   **Veille ONMP** et **Journal d'audit** (administrateur).
+5. Langue de l'interface : sélecteur en haut ; l'arabe et le tunisien passent l'interface en RTL.
 
 ## Tests
 
-Depuis le dossier `backend` :
-
 ```bash
-npm test
+cd backend
+npm test                 # 133 tests unitaires (routage, règles, agents, orchestrateur)
+npm run test:e2e         # 8 tests d'intégration HTTP (application Nest complète, services externes simulés)
+node scripts/e2e-smoke.mjs http://localhost:3101   # fumée contre la pile réelle
 ```
 
-Le projet comprend également un script de test end-to-end.
+## Limites connues
 
-## Sécurité et confidentialité
+- Base juridique : deux décrets seulement (texte 2014 non consolidé + décret 2018-416). CCAG,
+  version consolidée, guides ONMP, notes DG et manuel art. 51 sont à fournir et valider.
+- Toutes les règles sont « à valider par l'AFI » tant qu'un administrateur ne les a pas validées ;
+  deux règles sont bloquées faute de source.
+- Aucune donnée réelle de marché n'est chargée ; le tableau de suivi 2026 de l'AFI n'a pas été importé.
+- Veille : le portail `marchespublics.gov.tn` présente un certificat TLS expiré (28/11/2026).
+- Interface : libellés traduits pour la navigation et l'assistant ; les pages de gestion restent en
+  français. Les étapes de calcul sont rédigées en français.
+- Pas d'OCR, pas de SSO AFI, jetons en `localStorage`, pas de limitation de débit.
+- Les questions et passages juridiques sont envoyés à Google (embeddings) et à OpenRouter ; les
+  données de marchés ne sont jamais envoyées au LLM, mais la politique AFI reste à définir.
 
-- Ne jamais publier les fichiers `.env` ou `.env.local`.
-- Utiliser des variables d'environnement pour les clés et les identifiants.
-- Ne pas importer de documents confidentiels dans un environnement non autorisé.
-- Vérifier les politiques de confidentialité et les autorisations avant d'utiliser des fournisseurs IA externes.
+## Sécurité
 
-## Avertissement
-
-Ce projet est un prototype à vocation technique et expérimentale. Toute utilisation institutionnelle, diffusion de documents internes ou exploitation avec des données réelles doit faire l'objet des autorisations et validations nécessaires.
+Ne jamais publier les fichiers `.env*`. Les documents récupérés sont traités comme des données,
+jamais comme des instructions. Les autorisations sont vérifiées côté backend et chaque refus est
+journalisé.

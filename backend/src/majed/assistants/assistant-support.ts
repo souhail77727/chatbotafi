@@ -85,7 +85,7 @@ export class AssistantSupport {
         ? `**${c.label}** : ${result}`
         : `**${c.label}** : ${result}`;
     const src = [c.source.text, c.source.article].filter(Boolean).join(', ');
-    return `${head}\n  - Fondement : ${src} (${VALIDATION_LABEL[c.validation.status]})\n${c.steps.map((s) => `  - ${s}`).join('\n')}`;
+    return `${head}\n  - Fondement : ${src} (${VALIDATION_LABEL[c.validation.status]})\n${c.steps.map((s) => `  - ${s.replace(/^([+−-])/, '\\$1')}`).join('\n')}`;
   }
 
   finish(r: AgentResult, ctx: AgentContext, extra: string[] = []) {
