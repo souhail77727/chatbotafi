@@ -91,6 +91,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         conversationId: turn.id,
         noSource: turn.noSource,
         flagged: turn.flagged,
+        majed: turn.majed ?? null,
       });
     }
     setActiveChatId(id);

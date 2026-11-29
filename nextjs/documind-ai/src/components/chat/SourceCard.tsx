@@ -35,6 +35,7 @@ export default function SourceCard({ source }: { source: Source }) {
               {official ? "Validé AFI" : "Non validé"}
             </span>
             {source.reference && <span className="text-[11px] text-muted-foreground">{source.reference}</span>}
+            {source.version && <span className="text-[11px] text-muted-foreground">version {source.version}</span>}
           </div>
         </div>
         <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-muted-foreground transition ${open ? "rotate-180" : ""}`} />

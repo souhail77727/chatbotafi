@@ -3,12 +3,14 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { AlertTriangle, Flag, Info, User } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Briefcase, Flag, Info, Sparkles, User } from "lucide-react";
 import SourceCard from "./SourceCard";
+import MajedPanel from "./MajedPanel";
 import type { Message } from "@/lib/types";
 import { apiRequest, errorMessage } from "@/lib/api";
 
-export default function ChatMessage({ message }: { message: Message }) {
+export default function ChatMessage({ message, question }: { message: Message; question?: string }) {
   const isUser = message.role === "user";
   const [flagged, setFlagged] = useState(!!message.flagged);
   const [flagOpen, setFlagOpen] = useState(false);
@@ -58,7 +60,7 @@ export default function ChatMessage({ message }: { message: Message }) {
   return (
     <div className="flex gap-3">
       <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-white sm:flex">
-        <span className="text-[10px] font-bold text-afi-deep">AFI</span>
+        <span className="text-[11px] font-bold text-afi-deep" title="Majed">M</span>
       </div>
       <div
         className={`min-w-0 max-w-[92%] rounded-xl rounded-es-sm border bg-card px-4 py-3 ${
@@ -76,9 +78,37 @@ export default function ChatMessage({ message }: { message: Message }) {
           </div>
         )}
 
+        {!message.error && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]" aria-label="Provenance de la réponse">
+            <span className="inline-flex items-center gap-1 rounded border border-afi-ice bg-afi-mist/50 px-1.5 py-0.5 text-afi-deep">
+              <Sparkles className="h-3 w-3" /> Analyse générée par Majed — à vérifier
+            </span>
+            {sources.length > 0 && (
+              <span className="rounded border px-1.5 py-0.5 text-muted-foreground">
+                {cited.length || sources.length} source(s) documentaire(s)
+              </span>
+            )}
+            {/* Only when the backend actually used project data for this answer. */}
+            {message.majed?.marcheId && message.majed.data != null && (
+              <Link
+                href={`/marches/${message.majed.marcheId}`}
+                className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-muted-foreground hover:text-afi-ocean"
+              >
+                <Briefcase className="h-3 w-3" /> Données opérationnelles du projet
+              </Link>
+            )}
+            {(message.majed?.calculations?.length ?? 0) > 0 && (
+              <span className="rounded border px-1.5 py-0.5 text-muted-foreground">Calcul par règles versionnées</span>
+            )}
+          </div>
+        )}
+
+        {message.majed && !message.error && <MajedPanel majed={message.majed} question={question} />}
+
         {message.noSource && (
           <p className="mt-3 flex items-center gap-2 rounded-md bg-afi-mist px-3 py-2 text-xs text-afi-deep">
-            <Info className="h-3.5 w-3.5" /> Aucun passage pertinent trouvé dans la base documentaire.
+            <Info className="h-3.5 w-3.5" /> Information insuffisante : aucun passage pertinent trouvé dans la base documentaire. La réponse ne
+            s&apos;appuie sur aucune source officielle.
           </p>
         )}
 

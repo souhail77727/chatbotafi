@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, Calculator } from "lucide-react";
 import { apiRequest, errorMessage } from "@/lib/api";
+import { DeadlineTool, OfferTool } from "@/components/tools/MajedTools";
 
 interface CheckResult {
   result: "ELIGIBLE" | "SOUS_LE_SEUIL" | "AU_DESSUS_DU_PLAFOND";
@@ -119,6 +120,9 @@ export default function OutilsPage() {
           </ul>
         </div>
       )}
+
+      <DeadlineTool />
+      <OfferTool />
     </div>
   );
 }

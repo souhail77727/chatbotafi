@@ -1,10 +1,20 @@
-export type Role = "ADMIN" | "AGENT";
+export type Role = "ADMIN" | "AGENT" | "DIRECTION" | "MARCHES" | "EXECUTION" | "FINANCE";
+
+export const ROLE_LABELS: Record<Role, string> = {
+  ADMIN: "Administrateur juridique",
+  AGENT: "Agent",
+  DIRECTION: "Direction Générale",
+  MARCHES: "Service des marchés",
+  EXECUTION: "Direction technique",
+  FINANCE: "Direction financière",
+};
 
 export interface SessionUser {
   id: number;
   email: string;
   name: string;
   role: Role;
+  direction?: string | null;
 }
 
 export interface Source {
@@ -24,6 +34,39 @@ export interface Source {
   version: string | null;
   sourceUrl: string | null;
   validated: boolean;
+  retrieval?: "semantic" | "lexical";
+}
+
+export interface Calculation {
+  ruleCode: string;
+  ruleVersion: string;
+  label: string;
+  category: string;
+  source: { text: string; article?: string; version: string; kind: string };
+  validation: { status: "VALIDE_AFI" | "A_VALIDER" | "BLOQUE"; validatedAt?: string | null };
+  inputs: Record<string, unknown>;
+  steps: string[];
+  result: { date?: string | null; days?: number | null; amount?: number | null; value?: string | null };
+  warnings: string[];
+}
+
+export interface MajedInfo {
+  agentRunId: number;
+  status: string;
+  domain: string;
+  assistant: string;
+  intent: string;
+  language: string;
+  marcheId?: number | null;
+  agents: string[];
+  calculations: Calculation[];
+  data?: unknown;
+  missing: string[];
+  warnings: string[];
+  humanValidation?: { required: boolean; reason: string; type?: string } | null;
+  routing?: { confidence: number; matched: string[]; overriddenHint: string | null };
+  trace: { agent: string; action: string; ok: boolean; ms: number; detail?: string }[];
+  durationMs?: number;
 }
 
 export interface Message {
@@ -34,6 +77,7 @@ export interface Message {
   noSource?: boolean;
   flagged?: boolean;
   error?: boolean;
+  majed?: MajedInfo | null;
 }
 
 export interface ChatSummary {
@@ -53,6 +97,7 @@ export interface ConversationTurn {
   feedback: string | null;
   createdAt: string;
   user?: { id: number; name: string; email: string } | null;
+  majed?: MajedInfo | null;
 }
 
 export interface KnowledgeDocument {
