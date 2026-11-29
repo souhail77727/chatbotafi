@@ -16,7 +16,7 @@ export default function LoginForm() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (ready && user) router.replace("/chat");
+    if (ready && user) router.replace("/dashboard");
   }, [ready, user, router]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -25,7 +25,7 @@ export default function LoginForm() {
     setError(null);
     try {
       await login(email, password);
-      router.push("/chat");
+      router.push("/dashboard");
     } catch (err) {
       setError(errorMessage(err));
     } finally {

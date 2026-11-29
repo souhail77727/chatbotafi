@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { BookOpenCheck, Calculator, Landmark, ShieldCheck, Workflow } from "lucide-react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { BookOpenCheck, Briefcase, Calculator, Landmark, ShieldCheck, Workflow, X } from "lucide-react";
 import ChatWindow from "@/components/chat/ChatWindow";
 import ChatInput from "@/components/chat/ChatInput";
 import { apiRequest, errorMessage } from "@/lib/api";
@@ -68,24 +70,75 @@ interface ChatResponse {
   majed?: MajedInfo;
 }
 
+/** Questions suggested when Majed is opened from a project page. */
+function projectExamples(ref: string) {
+  return [
+    `Chnowa l'avancement w el retard mta3 projet ${ref} ?`,
+    `Quelle est la situation d'exécution du marché ${ref} ?`,
+    `Calcule les pénalités de retard du marché ${ref}`,
+    `Quels documents ou informations manquent pour le suivi du marché ${ref} ?`,
+  ];
+}
+
 export default function ChatPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted-foreground">Chargement…</p>}>
+      <ChatWorkspace />
+    </Suspense>
+  );
+}
+
+function ChatWorkspace() {
   const { activeChatId, setActiveChatId, messages, setMessages, refreshChats } = useChat();
+  const params = useSearchParams();
+  const router = useRouter();
+  // Project context (from a project page): sent to the backend as marcheId;
+  // the orchestrator loads the project data within the user's scope.
+  const contextId = Number(params.get("marcheId")) || null;
+  const contextRef = params.get("ref") || (contextId ? `#${contextId}` : null);
+  const initialQuestion = params.get("q");
   const { t, lang } = useI18n();
   const [isLoading, setIsLoading] = useState(false);
   const [assistant, setAssistant] = useState<AssistantId>("GENERAL");
   const current = ASSISTANTS.find((a) => a.id === assistant)!;
+  const examples = contextRef ? projectExamples(contextRef) : current.examples;
+  const lastContext = useRef<number | null>(null);
+  const askedQuestion = useRef<string | null>(null);
 
-  async function sendMessage(message: string) {
+  // Opening Majed from a project, or with a question, starts a new
+  // conversation; removing ?q= from the URL afterwards does not reset it.
+  useEffect(() => {
+    const newContext = contextId !== null && lastContext.current !== contextId;
+    const newQuestion = !!initialQuestion && askedQuestion.current !== initialQuestion;
+    lastContext.current = contextId;
+    if (!newContext && !newQuestion) return;
+    setActiveChatId(null);
+    setMessages([]);
+    if (newQuestion && initialQuestion) {
+      askedQuestion.current = initialQuestion;
+      void sendMessage(initialQuestion, true);
+      const keep = contextId ? `?marcheId=${contextId}&ref=${encodeURIComponent(contextRef ?? "")}` : "";
+      router.replace(`/chat${keep}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contextId, initialQuestion]);
+
+  function clearContext() {
+    router.replace("/chat");
+  }
+
+  async function sendMessage(message: string, fresh = false) {
     if (!message.trim() || isLoading) return;
+    const chatId = fresh ? null : activeChatId;
     setMessages((prev) => [...prev, { role: "user", content: message }]);
     setIsLoading(true);
 
     try {
       const data = await apiRequest<ChatResponse>("/chat", {
         method: "POST",
-        body: JSON.stringify({ message, chatId: activeChatId, assistant, language: lang }),
+        body: JSON.stringify({ message, chatId, assistant, language: lang, marcheId: contextId }),
       });
-      const isNewChat = !activeChatId;
+      const isNewChat = !chatId;
       setActiveChatId(data.chatId);
       setMessages((prev) => [
         ...prev,
@@ -154,9 +207,11 @@ export default function ChatPage() {
             <p className="mt-6 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("chat.assistant")}</p>
             <div className="mt-2">{selector}</div>
 
-            <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("chat.examples")}</p>
+            <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {contextRef ? `Questions sur le projet ${contextRef}` : t("chat.examples")}
+            </p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {current.examples.map((s) => (
+              {examples.map((s) => (
                 <button
                   key={s}
                   onClick={() => sendMessage(s)}
@@ -173,6 +228,19 @@ export default function ChatPage() {
         )}
       </div>
       <div className="border-t bg-afi-mist/30">
+        {contextId && (
+          <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-4 pt-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-afi-ice bg-white px-2 py-1 text-afi-deep">
+              <Briefcase className="h-3.5 w-3.5" />
+              Contexte projet :
+              <Link href={`/marches/${contextId}`} className="font-semibold hover:underline">{contextRef}</Link>
+              <span className="text-muted-foreground">· données opérationnelles chargées par le backend selon vos droits</span>
+            </span>
+            <button onClick={clearContext} className="rounded p-1 text-muted-foreground hover:bg-muted" aria-label="Retirer le contexte projet" title="Retirer le contexte projet">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         {messages.length > 0 && <div className="mx-auto w-full max-w-4xl px-4 pt-2">{selector}</div>}
         <ChatInput
           onSend={sendMessage}
